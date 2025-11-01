@@ -384,8 +384,6 @@ Both backends expose identical endpoints:
 | GET | `/editor` | Editor access | `editor` or `admin` |
 | GET | `/admin` | Admin access | `admin` only |
 
-
-
 ## 💡 Usage Examples
 
 ### 1. Frontend - Login Flow
@@ -413,52 +411,106 @@ The Dashboard component automatically:
 - ❌ Access to editor routes (blocked)
 - ❌ Access to admin routes (blocked)
 
-### 3. API - Direct Testing with cURL
+### 3. API Testing with Postman
 
-**Get token from browser console:**
-```javascript
-// In browser console after login:
-firebase.auth().currentUser.getIdToken().then(token => console.log(token))
+#### Step 1: Get Firebase Token in Postman
+
+1. **Create New Request** in Postman
+2. **Set Method:** `POST`
+3. **Enter URL:**
+   ```
+   https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=YOUR_WEB_API_KEY
+   ```
+   Replace `YOUR_WEB_API_KEY` with your Firebase Web API Key from Firebase Console
+
+4. **Set Headers:**
+   - Key: `Content-Type`
+   - Value: `application/json`
+
+5. **Set Body** (select `raw` and `JSON`):
+   ```json
+   {
+     "email": "admin@test.com",
+     "password": "Admin@123",
+     "returnSecureToken": true
+   }
+   ```
+
+6. **Click Send**
+
+7. **Copy the `idToken`** from the response:
+   ```json
+   {
+     "idToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjFkYzBmMTc...",
+     "email": "admin@test.com",
+     "localId": "PKhH21RTZ2ZsVn1xCZc9q1Ey5UJ2",
+     "expiresIn": "3600"
+   }
+   ```
+
+#### Step 2: Test Node.js Backend
+
+**Test Public Route (No Auth):**
+- Method: `GET`
+- URL: `http://localhost:8000/api/public`
+- Click Send
+
+**Test Protected Route:**
+- Method: `GET`
+- URL: `http://localhost:8000/api/protected`
+- Headers: `Authorization: Bearer YOUR_ID_TOKEN`
+- Click Send
+
+**Test Admin Route:**
+- Method: `GET`
+- URL: `http://localhost:8000/api/admin`
+- Headers: `Authorization: Bearer ADMIN_TOKEN`
+- Click Send
+
+#### Step 3: Test Python Backend
+
+Use the same token on Python backend (demonstrates cross-system auth):
+
+**Test Protected Route:**
+- Method: `GET`
+- URL: `http://localhost:4000/api/protected`
+- Headers: `Authorization: Bearer YOUR_ID_TOKEN`
+- Click Send
+
+**Test Editor Route:**
+- Method: `GET`
+- URL: `http://localhost:4000/api/editor`
+- Headers: `Authorization: Bearer EDITOR_TOKEN`
+- Click Send
+
+**Expected Response (Success):**
+```json
+{
+  "message": "Editor access granted.",
+  "user": {
+    "uid": "PKhH21RTZ2ZsVn1xCZc9q1Ey5UJ2",
+    "email": "editor@test.com",
+    "role": "editor"
+  }
+}
 ```
 
-**Test Node.js backend:**
-```bash
-# Public route (no auth)
-curl http://localhost:8000/api/public
-
-# Protected route (with token)
-curl -H "Authorization: Bearer YOUR_TOKEN" \
-     http://localhost:8000/api/protected
-
-# Admin route (admin only)
-curl -H "Authorization: Bearer ADMIN_TOKEN" \
-     http://localhost:8000/api/admin
-```
-
-**Test Python backend:**
-```bash
-# Public route (no auth)
-curl http://localhost:4000/api/public
-
-# Protected route (with token)
-curl -H "Authorization: Bearer YOUR_TOKEN" \
-     http://localhost:4000/api/protected
-
-# Editor route (editor or admin)
-curl -H "Authorization: Bearer EDITOR_TOKEN" \
-     http://localhost:4000/api/editor
+**Expected Response (Forbidden):**
+```json
+{
+  "detail": "Forbidden: Insufficient role. Required: admin, Your role: viewer"
+}
 ```
 
 ### 4. Switching Between Backends
 
-You can test the same token on both backends:
+You can test the same token on both backends to verify cross-system authentication:
 
-1. Login via frontend
-2. Get token from browser console
-3. Test with Node.js: `curl -H "Authorization: Bearer TOKEN" http://localhost:8000/api/protected`
-4. Test with Python: `curl -H "Authorization: Bearer TOKEN" http://localhost:4000/api/protected`
+1. Get token from Firebase (Step 1 above)
+2. Test with Node.js: `http://localhost:8000/api/protected`
+3. Test with Python: `http://localhost:4000/api/protected`
 
-Both should return success! ✅
+Both should return success with the same token! ✅
 
 You can also switch backends in frontend by changing `.env`:
 ```env
@@ -649,6 +701,7 @@ pip install -r requirements.txt
 5. **Modern Web Stack** - React + Node.js + Python
 6. **RESTful API Design** - Consistent API across platforms
 7. **Environment Configuration** - `.env` file management
+8. **Unit Testing** - Comprehensive test coverage for both backends
 
 ## 📖 Additional Resources
 
@@ -658,3 +711,6 @@ pip install -r requirements.txt
 - [React Documentation](https://react.dev/)
 - [Custom Claims Guide](https://firebase.google.com/docs/auth/admin/custom-claims)
 
+
+
+**🎉 Congratulations!** You now have a fully functional cross-system authentication system with Firebase and RBAC!
