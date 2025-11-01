@@ -384,19 +384,7 @@ Both backends expose identical endpoints:
 | GET | `/editor` | Editor access | `editor` or `admin` |
 | GET | `/admin` | Admin access | `admin` only |
 
-### Additional Node.js Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-
-### Additional Python Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/` | Root endpoint |
-| GET | `/health` | Health check |
-| GET | `/docs` | Swagger UI documentation |
 
 ## 💡 Usage Examples
 
