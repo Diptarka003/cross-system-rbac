@@ -384,7 +384,19 @@ Both backends expose identical endpoints:
 | GET | `/editor` | Editor access | `editor` or `admin` |
 | GET | `/admin` | Admin access | `admin` only |
 
+### Additional Node.js Endpoints
 
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/health` | Health check |
+
+### Additional Python Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | Root endpoint |
+| GET | `/health` | Health check |
+| GET | `/docs` | Swagger UI documentation |
 
 ## 💡 Usage Examples
 
@@ -487,23 +499,75 @@ VITE_BASE_URL=http://localhost:4000/api/
 |-------|--------|--------|-------|
 | `/api/public` | ✅ | ✅ | ✅ |
 | `/api/protected` | ✅ | ✅ | ✅ |
-| `/api/viewer` | ✅ | ✅ | ✅ |
 | `/api/editor` | ❌ | ✅ | ✅ |
 | `/api/admin` | ❌ | ❌ | ✅ |
 
 ### Running Unit Tests
 
-**Node.js:**
+Both backends include comprehensive unit tests for token validation and role-based access control.
+
+#### Node.js Tests
+
+**Navigate and run:**
 ```bash
 cd node-app
 npm test
 ```
 
-**Python:**
+**Expected output:**
+```
+ PASS  tests/auth.test.js
+  ✓ should return 401 if token is missing
+  ✓ should call next if token is valid
+  ✓ should return 401 if Firebase verification fails
+  ✓ should call next if user has allowed role
+  ✓ should return 403 if user role is not allowed
+  ✓ should return 403 if user has no role
+
+Tests: 6 passed, 6 total
+```
+
+#### Python Tests
+
+**Setup test dependencies:**
 ```bash
 cd python-app
-pytest
+source venv/bin/activate  # Mac/Linux
+venv\Scripts\activate     # Windows
+
+pip install pytest pytest-asyncio httpx
 ```
+
+**Run tests:**
+```bash
+pytest -v
+```
+
+**Expected output:**
+```
+tests/test_auth.py::TestAuthMiddleware::test_should_return_401_if_token_is_missing PASSED
+tests/test_auth.py::TestAuthMiddleware::test_should_authenticate_if_token_is_valid PASSED
+tests/test_auth.py::TestAuthMiddleware::test_should_return_401_if_firebase_verification_fails PASSED
+tests/test_auth.py::TestAuthMiddleware::test_should_allow_access_if_user_has_allowed_role PASSED
+tests/test_auth.py::TestAuthMiddleware::test_should_return_403_if_user_role_is_not_allowed PASSED
+tests/test_auth.py::TestAuthMiddleware::test_should_return_403_if_user_has_no_role PASSED
+
+6 passed in 0.45s
+```
+
+**Run with coverage:**
+```bash
+pytest --cov=app --cov-report=term-missing
+```
+
+### Test Coverage
+
+Both test suites cover:
+1. ✅ Token validation (missing, invalid, valid tokens)
+2. ✅ Firebase verification failures
+3. ✅ Role-based access control
+4. ✅ Insufficient permissions handling
+5. ✅ Missing role scenarios
 
 ## 🐛 Troubleshooting
 

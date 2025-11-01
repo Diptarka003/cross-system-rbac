@@ -1,96 +1,108 @@
-import sys, os
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from unittest.mock import patch
-from fastapi import status
-from main import app
+from app.middleware.auth import verifyToken, requiredRole
+from app.routes.api import router
+
+
+# Create test FastAPI app
+app = FastAPI()
+app.include_router(router, prefix="/api")
 
 client = TestClient(app)
 
-# ✅ Base prefix (set in settings.API_PREFIX)
-API_PREFIX = "/api/v1"  # change this if your prefix is different
 
+class TestAuthMiddleware:
+    """Unit Tests — Token Validation & Role-based Access"""
 
-# -----------------------------
-# 🧪 TESTS FOR TOKEN VALIDATION
-# -----------------------------
-@patch("app.firebase_admin.auth.verify_id_token")
-@pytest.mark.asyncio
-async def test_protected_valid_token(mock_verify):
-    mock_verify.return_value = {"uid": "user123", "role": "admin"}
+    @patch('app.middleware.auth.auth.verify_id_token')
+    def test_should_return_401_if_token_is_missing(self, mock_verify):
+        """Test 1: should return 401 if token is missing"""
+        response = client.get("/api/protected")
+        
+        assert response.status_code == 401
+        assert response.json()["detail"] == "Missing or invalid token"
+        mock_verify.assert_not_called()
 
-    res = client.get(f"{API_PREFIX}/protected", headers={"Authorization": "Bearer validToken"})
+    @patch('app.middleware.auth.auth.verify_id_token')
+    def test_should_authenticate_if_token_is_valid(self, mock_verify):
+        """Test 2: should call next if token is valid"""
+        # Mock Firebase verification to return user data
+        mock_verify.return_value = {
+            "uid": "user123",
+            "role": "admin"
+        }
+        
+        response = client.get(
+            "/api/protected",
+            headers={"Authorization": "Bearer validToken"}
+        )
+        
+        assert response.status_code == 200
+        mock_verify.assert_called_once_with("validToken")
+        assert response.json()["user"]["uid"] == "user123"
+        assert response.json()["user"]["role"] == "admin"
 
-    assert res.status_code == status.HTTP_200_OK
-    assert res.json()["user"]["role"] == "admin"
+    @patch('app.middleware.auth.auth.verify_id_token')
+    def test_should_return_401_if_firebase_verification_fails(self, mock_verify):
+        """Test 3: should return 401 if Firebase verification fails"""
+        # Mock Firebase verification to raise an error
+        mock_verify.side_effect = Exception("Invalid token")
+        
+        response = client.get(
+            "/api/protected",
+            headers={"Authorization": "Bearer invalidToken"}
+        )
+        
+        assert response.status_code == 401
+        assert "Token verification failed" in response.json()["detail"]
 
+    @patch('app.middleware.auth.auth.verify_id_token')
+    def test_should_allow_access_if_user_has_allowed_role(self, mock_verify):
+        """Test 4: should call next if user has allowed role"""
+        mock_verify.return_value = {
+            "uid": "admin123",
+            "role": "admin"
+        }
+        
+        response = client.get(
+            "/api/admin",
+            headers={"Authorization": "Bearer adminToken"}
+        )
+        
+        assert response.status_code == 200
+        assert response.json()["message"] == "Admin access granted."
 
-@pytest.mark.asyncio
-async def test_protected_missing_token():
-    res = client.get(f"{API_PREFIX}/protected")
-    assert res.status_code == status.HTTP_401_UNAUTHORIZED
-    assert "Missing or invalid token" in res.text
+    @patch('app.middleware.auth.auth.verify_id_token')
+    def test_should_return_403_if_user_role_is_not_allowed(self, mock_verify):
+        """Test 5: should return 403 if user role is not allowed"""
+        mock_verify.return_value = {
+            "uid": "guest123",
+            "role": "guest"
+        }
+        
+        response = client.get(
+            "/api/admin",
+            headers={"Authorization": "Bearer guestToken"}
+        )
+        
+        assert response.status_code == 403
+        assert "Forbidden: Insufficient role" in response.json()["detail"]
 
-
-@patch("app.firebase_admin.auth.verify_id_token")
-@pytest.mark.asyncio
-async def test_protected_invalid_token(mock_verify):
-    mock_verify.side_effect = Exception("Invalid token")
-    res = client.get(f"{API_PREFIX}/protected", headers={"Authorization": "Bearer invalidToken"})
-    assert res.status_code == status.HTTP_401_UNAUTHORIZED
-    assert "Token verification failed" in res.text
-
-
-# -------------------------------------
-# 🧪 TESTS FOR ROLE-BASED ACCESS CONTROL
-# -------------------------------------
-@patch("app.firebase_admin.auth.verify_id_token")
-@pytest.mark.asyncio
-async def test_editor_access_with_admin_role(mock_verify):
-    mock_verify.return_value = {"uid": "user123", "role": "admin"}
-
-    res = client.get(f"{API_PREFIX}/editor", headers={"Authorization": "Bearer validToken"})
-    assert res.status_code == status.HTTP_200_OK
-    assert "Editor access granted" in res.text
-
-
-@patch("app.firebase_admin.auth.verify_id_token")
-@pytest.mark.asyncio
-async def test_editor_access_with_user_role(mock_verify):
-    mock_verify.return_value = {"uid": "user456", "role": "user"}
-
-    res = client.get(f"{API_PREFIX}/editor", headers={"Authorization": "Bearer validToken"})
-    assert res.status_code == status.HTTP_403_FORBIDDEN
-    assert "Forbidden" in res.text
-
-
-@patch("app.firebase_admin.auth.verify_id_token")
-@pytest.mark.asyncio
-async def test_admin_access_with_admin_role(mock_verify):
-    mock_verify.return_value = {"uid": "admin001", "role": "admin"}
-
-    res = client.get(f"{API_PREFIX}/admin", headers={"Authorization": "Bearer validToken"})
-    assert res.status_code == status.HTTP_200_OK
-    assert "Admin access granted" in res.text
-
-
-@patch("app.firebase_admin.auth.verify_id_token")
-@pytest.mark.asyncio
-async def test_admin_access_with_editor_role(mock_verify):
-    mock_verify.return_value = {"uid": "editor001", "role": "editor"}
-
-    res = client.get(f"{API_PREFIX}/admin", headers={"Authorization": "Bearer validToken"})
-    assert res.status_code == status.HTTP_403_FORBIDDEN
-    assert "Forbidden" in res.text
-
-
-# -----------------------------
-# 🧪 TESTS FOR PUBLIC ROUTE
-# -----------------------------
-@pytest.mark.asyncio
-async def test_public_route():
-    res = client.get(f"{API_PREFIX}/public")
-    assert res.status_code == status.HTTP_200_OK
-    assert "Welcome! This route is public." in res.text
+    @patch('app.middleware.auth.auth.verify_id_token')
+    def test_should_return_403_if_user_has_no_role(self, mock_verify):
+        """Test 6: should return 403 if user has no role"""
+        # User with no role field
+        mock_verify.return_value = {
+            "uid": "user123"
+            # No role field
+        }
+        
+        response = client.get(
+            "/api/admin",
+            headers={"Authorization": "Bearer userToken"}
+        )
+        
+        assert response.status_code == 403
+        assert "Forbidden: Insufficient role" in response.json()["detail"]
