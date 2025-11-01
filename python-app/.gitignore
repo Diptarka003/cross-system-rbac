@@ -1,0 +1,11 @@
+cross-system-auth-firebase-adminsdk-fbsvc-d3f9e41c1d*.json
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.env
+
+*.log
+.DS_Store
