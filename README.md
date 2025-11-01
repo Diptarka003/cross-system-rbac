@@ -311,14 +311,14 @@ node src/scripts/customClaims.js ghi789rst viewer
 
 ```bash
 cd python-app
-python scripts/set_custom_claims.py <USER_UID> <ROLE>
+python -m app.scripts.set_custom_claims <USER_UID> <ROLE>
 ```
 
 **Examples:**
 ```bash
-python scripts/set_custom_claims.py abc123xyz admin
-python scripts/set_custom_claims.py def456uvw editor
-python scripts/set_custom_claims.py ghi789rst viewer
+python -m app.scripts.set_custom_claims abc123xyz admin
+python -m app.scripts.set_custom_claims def456uvw editor
+python -m app.scripts.set_custom_claims ghi789rst viewer
 ```
 
 **Valid Roles:** `admin`, `editor`, `viewer`
@@ -364,3 +364,257 @@ npm run dev
 3. Access protected routes based on your role
 
 ## 📡 API Endpoints
+
+Both backends expose identical endpoints:
+
+### Node.js Base URL: `http://localhost:8000/api`
+### Python Base URL: `http://localhost:4000/api`
+
+### Public Endpoints
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| GET | `/public` | Public route | ❌ No |
+
+### Protected Endpoints
+
+| Method | Endpoint | Description | Required Role |
+|--------|----------|-------------|---------------|
+| GET | `/protected` | Basic auth test | Any authenticated |
+| GET | `/editor` | Editor access | `editor` or `admin` |
+| GET | `/admin` | Admin access | `admin` only |
+
+### Additional Node.js Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/health` | Health check |
+
+### Additional Python Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | Root endpoint |
+| GET | `/health` | Health check |
+| GET | `/docs` | Swagger UI documentation |
+
+## 💡 Usage Examples
+
+### 1. Frontend - Login Flow
+
+1. Navigate to `http://localhost:5173`
+2. Click **"Login"**
+3. Enter credentials: `admin@test.com` / `Admin@123`
+4. After login, you'll be redirected to Dashboard
+5. Dashboard will show your role and available actions
+
+### 2. Frontend - Testing Protected Routes
+
+The Dashboard component automatically:
+- Gets the Firebase ID token
+- Makes API calls to backend
+- Shows different UI based on role
+
+**Example: Admin user sees:**
+- ✅ Access to viewer routes
+- ✅ Access to editor routes
+- ✅ Access to admin routes
+
+**Example: Viewer user sees:**
+- ✅ Access to viewer routes
+- ❌ Access to editor routes (blocked)
+- ❌ Access to admin routes (blocked)
+
+### 3. API - Direct Testing with cURL
+
+**Get token from browser console:**
+```javascript
+// In browser console after login:
+firebase.auth().currentUser.getIdToken().then(token => console.log(token))
+```
+
+**Test Node.js backend:**
+```bash
+# Public route (no auth)
+curl http://localhost:8000/api/public
+
+# Protected route (with token)
+curl -H "Authorization: Bearer YOUR_TOKEN" \
+     http://localhost:8000/api/protected
+
+# Admin route (admin only)
+curl -H "Authorization: Bearer ADMIN_TOKEN" \
+     http://localhost:8000/api/admin
+```
+
+**Test Python backend:**
+```bash
+# Public route (no auth)
+curl http://localhost:4000/api/public
+
+# Protected route (with token)
+curl -H "Authorization: Bearer YOUR_TOKEN" \
+     http://localhost:4000/api/protected
+
+# Editor route (editor or admin)
+curl -H "Authorization: Bearer EDITOR_TOKEN" \
+     http://localhost:4000/api/editor
+```
+
+### 4. Switching Between Backends
+
+You can test the same token on both backends:
+
+1. Login via frontend
+2. Get token from browser console
+3. Test with Node.js: `curl -H "Authorization: Bearer TOKEN" http://localhost:8000/api/protected`
+4. Test with Python: `curl -H "Authorization: Bearer TOKEN" http://localhost:4000/api/protected`
+
+Both should return success! ✅
+
+You can also switch backends in frontend by changing `.env`:
+```env
+# Use Node.js
+VITE_BASE_URL=http://localhost:8000/api/
+
+# Or use Python
+VITE_BASE_URL=http://localhost:4000/api/
+```
+
+## 🧪 Testing the System
+
+### Complete Workflow Test
+
+1. **Create users in Firebase Console**
+2. **Assign roles using custom claims script**
+3. **Login via frontend** with each user
+4. **Test access levels:**
+   - Admin: Can access all routes
+   - Editor: Can access editor and viewer routes
+   - Viewer: Can only access viewer routes
+
+### Role-Based Access Matrix
+
+| Route | Viewer | Editor | Admin |
+|-------|--------|--------|-------|
+| `/api/public` | ✅ | ✅ | ✅ |
+| `/api/protected` | ✅ | ✅ | ✅ |
+| `/api/viewer` | ✅ | ✅ | ✅ |
+| `/api/editor` | ❌ | ✅ | ✅ |
+| `/api/admin` | ❌ | ❌ | ✅ |
+
+### Running Unit Tests
+
+**Node.js:**
+```bash
+cd node-app
+npm test
+```
+
+**Python:**
+```bash
+cd python-app
+pytest
+```
+
+## 🐛 Troubleshooting
+
+### Frontend Issues
+
+**Issue: "Cannot connect to backend"**
+- ✅ Check if backend is running (`npm run dev` or `uvicorn app.main:app`)
+- ✅ Verify `VITE_BASE_URL` in `.env` matches backend URL
+- ✅ Check CORS configuration in backend
+
+**Issue: "Firebase authentication failed"**
+- ✅ Verify Firebase config in `.env` is correct
+- ✅ Check if Email/Password auth is enabled in Firebase Console
+- ✅ Ensure user exists in Firebase Authentication
+
+**Issue: "Role not showing"**
+- ✅ Run custom claims script to assign role
+- ✅ User must **logout and login again** after role assignment
+- ✅ Check browser console for token payload
+
+### Backend Issues
+
+**Issue: "Firebase initialization failed"**
+- ✅ Verify `firebase-adminsdk.json` file exists
+- ✅ Check `FIREBASE_SERVICE_ACCOUNT` path in `.env`
+- ✅ Ensure file permissions are correct
+
+**Issue: "Token verification failed"**
+- ✅ Ensure token format: `Bearer <token>` (with space)
+- ✅ Token expires after 1 hour - get fresh token
+- ✅ Verify Firebase project ID matches
+
+**Issue: "Port already in use"**
+```bash
+# Change port in .env file or kill process:
+
+# Windows:
+netstat -ano | findstr :8000
+taskkill /PID <PID> /F
+
+# Mac/Linux:
+lsof -ti:8000 | xargs kill -9
+```
+
+**Issue: "CORS error"**
+- ✅ Add frontend URL to CORS allowed origins in backend
+- ✅ Node.js: Update `cors` middleware in `index.js`
+- ✅ Python: Update `CORS_ORIGINS` in `config.py`
+
+### Python-Specific Issues
+
+**Issue: "Module not found"**
+```bash
+# Activate virtual environment first
+source venv/bin/activate  # Mac/Linux
+venv\Scripts\activate      # Windows
+
+# Reinstall dependencies
+pip install -r requirements.txt
+```
+
+## 🔒 Security Best Practices
+
+- ✅ Never commit `.env` files or `firebase-adminsdk.json`
+- ✅ Add sensitive files to `.gitignore`
+- ✅ Use environment variables for all sensitive data
+- ✅ Use HTTPS in production
+- ✅ Tokens expire after 1 hour (automatic)
+- ✅ Validate all user input on backend
+- ✅ Implement rate limiting in production
+- ✅ Keep Firebase SDK and dependencies updated
+
+## 📚 Technologies Used
+
+### Backend
+- **Node.js** - Express, Firebase Admin SDK, Jest
+- **Python** - FastAPI, Firebase Admin SDK, Uvicorn, Pytest
+
+### Frontend
+- **React** - Vite, Firebase Client SDK, React Router, Context API
+
+### Authentication
+- **Firebase Authentication** - Email/Password auth, Custom Claims
+
+## 📝 Key Concepts Demonstrated
+
+1. **Cross-Platform Token Verification** - Same Firebase token works on Node.js and Python
+2. **Role-Based Access Control** - Granular permission control
+3. **Custom Claims** - Server-side role management
+4. **Protected Routes** - Frontend and backend route protection
+5. **Modern Web Stack** - React + Node.js + Python
+6. **RESTful API Design** - Consistent API across platforms
+7. **Environment Configuration** - `.env` file management
+
+## 📖 Additional Resources
+
+- [Firebase Documentation](https://firebase.google.com/docs)
+- [Express.js Documentation](https://expressjs.com/)
+- [FastAPI Documentation](https://fastapi.tiangolo.com/)
+- [React Documentation](https://react.dev/)
+- [Custom Claims Guide](https://firebase.google.com/docs/auth/admin/custom-claims)
+
