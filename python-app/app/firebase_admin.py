@@ -4,15 +4,12 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 
-# ✅ Initialize Firebase Admin SDK
 def initializeFireBase():
     try:
-        # Avoid re-initializing if already active
         if firebase_admin._apps:
-            print("Firebase already initialized ✅")
+            print("Firebase already initialized")
             return firebase_admin.get_app()
 
-        # Get absolute path to service account file
         json_path = os.getenv("FIREBASE_SERVICE_ACCOUNT")
 
         if not json_path:
@@ -31,8 +28,6 @@ def initializeFireBase():
         print(f" Firebase initialization error: {str(e)}")
         raise Exception("Failed to initialize Firebase Admin SDK")
 
-
-# Initialize immediately when imported
 initializeFireBase()
 
 
